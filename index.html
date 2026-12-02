@@ -106,7 +106,16 @@ mark.hl[data-note]{text-decoration:underline dotted;text-underline-offset:3px}
 #reader[data-rt=sepia] #pdfc{filter:sepia(.35)}
 .mini{position:absolute;left:0;right:0;bottom:max(env(safe-area-inset-bottom),8px);display:flex;justify-content:space-between;gap:16px;padding:0 var(--mx);font-size:13px;color:var(--rmute);pointer-events:none}
 .mini span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ribbon{position:absolute;top:0;right:calc(var(--mx) - 6px);width:22px;height:34px;background:var(--acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%)}
+#flags{position:absolute;top:0;left:0;right:0;height:0;pointer-events:none;z-index:2}
+#flags i{position:absolute;top:0;width:26px;height:38px;border-radius:0 0 6px 6px;background:var(--fc);box-shadow:0 2px 5px rgba(0,0,0,.18);opacity:.95}
+#flags i::after{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:rgba(255,255,255,.35);border-radius:0 0 6px 6px}
+#rail{position:absolute;right:0;top:70px;bottom:70px;width:16px;z-index:3}
+#rail button{position:absolute;right:0;width:12px;height:18px;padding:0;border:0;border-radius:4px 0 0 4px;background:var(--fc);box-shadow:-1px 1px 3px rgba(0,0,0,.2);transition:width .15s;transform:translateY(-50%)}
+#rail button::before{content:"";position:absolute;inset:-6px -2px -6px -14px}
+#reader:not(.hide) #rail button{width:24px;height:22px}
+#reader.drawing #rail,#reader.drawing #flags{display:none}
+#hlpop .sw.flag{border-radius:6px 2px 2px 6px;width:26px;height:34px}
+#hlpop .sw.flag.on{outline:3px solid #fff;outline-offset:2px}
 .chrome{position:absolute;left:0;right:0;background:var(--rbg);color:var(--rink);border-color:var(--rline);z-index:3;transition:transform .2s ease,opacity .2s}
 #rtop{top:0;display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top) + 6px) 8px 6px;border-bottom:1px solid var(--rline)}
 #rtop .tt{flex:1;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
@@ -137,6 +146,7 @@ mark.hl[data-note]{text-decoration:underline dotted;text-underline-offset:3px}
 .di .row{display:flex;gap:8px;align-items:flex-start}
 .di .row>div{flex:1}
 .di .x{flex:none;width:36px;height:36px;border-radius:8px;border:0;background:none;color:var(--mute)}
+.fdot{flex:none;width:12px;height:30px;border-radius:4px 0 0 4px;background:var(--fc);margin-top:2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px 4px}.chip{min-height:40px;min-width:44px;border-radius:999px;border:1px solid var(--line);background:none;padding:0 14px;font-weight:600;display:inline-grid;place-items:center}.chip[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.chip i{display:block;width:20px;height:20px;border-radius:50%}
 .dempty{padding:28px 20px;color:var(--mute)}
 #sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(560px,100vw);background:var(--card);color:var(--ink);z-index:41;border-radius:20px 20px 0 0;padding:18px 20px calc(env(safe-area-inset-bottom) + 20px);box-shadow:0 -10px 30px rgba(0,0,0,.2)}
@@ -180,6 +190,7 @@ body.drawing #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 #pal .pt svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #pal .pt.on{background:rgba(255,255,255,.16);color:#ffe27a}
 #pal .pb{width:44px;font-size:28px;line-height:1}
+#pal .pdiag{flex-basis:100%;text-align:center;font-size:11px;opacity:.6;padding:0 0 2px}
 #pal .pdone{background:#fff!important;color:#26272b!important;font-weight:700;padding:0 16px;margin-left:4px}
 .pcols{display:flex;gap:5px;align-items:center;padding:0 4px;flex-wrap:wrap}
 .pc{width:30px;height:30px;min-height:30px!important;border-radius:50%!important;border:2px solid rgba(255,255,255,.55)!important;background:var(--sc)!important}
@@ -213,7 +224,7 @@ body.drawing #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 
 <div id="reader" hidden data-rt="light" class="hide">
   <div id="vp"><div id="flow"></div><canvas id="pdfc" hidden></canvas></div>
-  <div id="ribbon" hidden></div>
+  <div id="flags"></div><div id="rail" aria-label="Page flags"></div>
   <div id="edge" aria-hidden="true"></div>
   <canvas id="ink"></canvas><div id="notesL"></div>
   <button id="inkChip" hidden>✎ Handwriting here was made with other text settings. Tap to show it.</button>
@@ -241,7 +252,7 @@ body.drawing #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 <aside id="drawer" hidden>
   <div class="tabs" role="tablist">
     <button role="tab" data-t="toc" aria-selected="true">Contents</button>
-    <button role="tab" data-t="bm" aria-selected="false">Bookmarks</button>
+    <button role="tab" data-t="bm" aria-selected="false">Flags</button>
     <button role="tab" data-t="hl" aria-selected="false">Highlights</button>
   </div>
   <div class="dlist" id="dlist"></div>
@@ -284,7 +295,7 @@ const idbDel=(st,k)=>IDB?tx(st,'readwrite',s=>s.delete(k)).catch(()=>{}):Promise
 const BOOKS=new Map(), META=new Map(), COVURL=new Map();
 const DEFP={dys:false,br:100,wm:0,autoWarm:false,nightWm:60,cc:[],lastC:'y',autofs:false,fs:20,ff:'Literata',lh:1.6,mg:'m',ta:'justify',rt:'light',spread:true,updated:0};
 let P={...DEFP};
-let DB=null, UID=null;
+let DB=null, UID=null, AS=null;
 try{const p=JSON.parse(localStorage.getItem('estante-prefs')||'null');if(p)P={...DEFP,...p}}catch{}
 
 function metaFor(id){let m=META.get(id);if(!m){const b=BOOKS.get(id)||{};m={id,title:b.title||'',author:b.author||'',pos:null,pct:0,bookmarks:[],highlights:[],secs:0,turns:0,opened:0,done:false,updated:0};META.set(id,m)}return m}
@@ -305,17 +316,19 @@ function savePrefs(){P.updated=Date.now();try{localStorage.setItem('estante-pref
 async function initCloud(){
   try{
     if(!window.claude||!window.claude.use)return;
-    const [u,d]=await Promise.all([window.claude.use('user'),window.claude.use('db')]);
+    const [u,d,a]=await Promise.all([window.claude.use('user'),window.claude.use('db'),window.claude.use('assets').catch(()=>null)]);
     if(!u||!d)return;
     const id=await u.id(); if(!id)return;
-    UID=id;DB=d;
+    UID=id;DB=d;AS=a||null;
     const snap=await Promise.race([DB.collection('data/users/'+UID).get(),new Promise((_,no)=>setTimeout(()=>no('timeout'),10000))]);
     let changed=false;
     for(const doc of snap.docs){const v=doc.data();if(!v)continue;
       if(doc.id==='prefs'){if((v.updated||0)>(P.updated||0)){P={...DEFP,...v};try{localStorage.setItem('estante-prefs',JSON.stringify(P))}catch{}}}
+      else if(doc.id.startsWith('k_')&&AS){if(!BOOKS.has(v.id)&&v.asset){BOOKS.set(v.id,{...v,cover:null,data:null});changed=true}else if(BOOKS.has(v.id)&&!BOOKS.get(v.id).asset){Object.assign(BOOKS.get(v.id),{asset:v.asset,coverAsset:v.coverAsset})}}
       else if(doc.id.startsWith('b_')){const id=doc.id.slice(2);const loc=META.get(id);
         if(!loc||(v.updated||0)>(loc.updated||0)){if(R.book&&R.book.id===id)continue;META.set(id,{...v,id});idbPut('meta',{...v,id});changed=true}}}
     applyLight();
+    if(AS){if(!$('#storeWarn').hidden)showStoreWarn();for(const b of BOOKS.values())if(!b.asset&&b.data)uploadBook(b,true)}
     if(changed&&!R.book)renderLib();
   }catch(e){if(e!=='timeout'){DB=null}}
 }
@@ -411,7 +424,7 @@ async function importFiles(list){
         if(e.cover){const b=await e.z.bytes(e.cover.href);if(b)cover=new Blob([b],{type:e.cover.type||'image/jpeg'})}
         book={id,type:'epub',title:e.title,author:e.author,cover,size:buf.byteLength,added:Date.now(),data:new Blob([buf],{type:'application/epub+zip'})};
       }
-      if(IDB)await tx('books','readwrite',st=>st.put(book)).catch(e=>{IDBERR=(e&&e.name)||'storage error';showStoreWarn()});BOOKS.set(id,book);askPersist();const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
+      if(IDB)await tx('books','readwrite',st=>st.put(book)).catch(e=>{IDBERR=(e&&e.name)||'storage error';showStoreWarn()});BOOKS.set(id,book);askPersist();uploadBook(book);const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
     }catch(err){toast('Could not open '+f.name+': '+(err.message||err),5000)}
   }
   if(ok)toast(ok===1?'Book added':ok+' books added');
@@ -428,6 +441,7 @@ addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').hidden=true;if
 /* ===== biblioteca ===== */
 let LQ='',LS='recent';
 function coverHTML(b){
+  if(!b.cover&&b.coverAsset)return '<div class="cv"><img alt="" src="/_blob/'+encodeURIComponent(b.coverAsset)+'"></div>';
   if(b.cover){if(!COVURL.has(b.id))COVURL.set(b.id,URL.createObjectURL(b.cover));return '<div class="cv"><img alt="" src="'+COVURL.get(b.id)+'"></div>'}
   return '<div class="cv"><div class="gen" style="background:'+COVERS[hue(b.title)%COVERS.length]+'"><span>'+esc(b.title)+'</span><small>'+esc(b.author)+'</small></div></div>';
 }
@@ -465,7 +479,7 @@ function bookMenu(id){
     if(a==='open')openBook(id);
     if(a==='done'){m.done=!m.done;if(m.done)m.pct=1;saveMeta(m);renderLib()}
     if(a==='del')modal('<h4>Remove “'+esc(b.title)+'”?</h4><p>The file is removed from this tablet. Your progress and highlights stay saved and come back if you import the same file again.</p><div class="acts"><button class="btn" data-a="no">Cancel</button><button class="btn pri" data-a="yes" style="background:#c0392b">Remove</button></div>',a2=>{
-      if(a2==='yes'){idbDel('books',id);BOOKS.delete(id);if(COVURL.has(id)){URL.revokeObjectURL(COVURL.get(id));COVURL.delete(id)}renderLib();toast('Book removed')}});
+      if(a2==='yes'){removeCloudBook(b);idbDel('books',id);BOOKS.delete(id);if(COVURL.has(id)){URL.revokeObjectURL(COVURL.get(id));COVURL.delete(id)}renderLib();toast('Book removed')}});
   });
 }
 function modal(html,cb){
@@ -506,6 +520,7 @@ async function openBook(id){
   applyPrefs();
   R.ink=await loadInk(id);IK.hist=[];
   try{
+    if(!b.data)await downloadBook(b);
     const buf=await b.data.arrayBuffer();
     if(b.type==='pdf'){
       const lib=await pdfLib();R.pdf=await lib.getDocument({data:buf}).promise;R.ep=null;
@@ -520,7 +535,7 @@ async function openBook(id){
       await openChapter(pos?Math.min(pos.ch,R.ep.spine.length-1):0,pos?{off:pos.off}:{page:0});
     }
   }catch(err){toast('Could not open: '+(err.message||err),5000);closeReader();return}
-  R.meta.opened=Date.now();R.t0=Date.now();saveMeta(R.meta);
+  R.meta.opened=Date.now();R.t0=Date.now();saveMeta(R.meta);renderRail();
 }
 
 function blobUrl(path){
@@ -611,7 +626,7 @@ function firstOffsetOnPage(p){
   while(a<b){const m=(a+b)>>1;if(pg(rectOf(n,m).left)>=p)b=m;else a=m+1}
   return TS[NW[lo]]+a;
 }
-function textAt(off,len=90){const {TN,TS}=R;let s='';for(let i=0;i<TN.length&&s.length<len;i++){const e=TS[i]+TN[i].data.length;if(e<=off)continue;s+=TN[i].data.slice(Math.max(0,off-TS[i]))}return s.replace(/\s+/g,' ').trim().slice(0,len)}
+function textAt(off,len=90){const {TN,TS}=R;let s='',pb=null;const blk=n=>n.parentElement&&n.parentElement.closest('p,h1,h2,h3,h4,h5,h6,li,div,blockquote,td,dd,dt,figcaption');for(let i=0;i<TN.length&&s.length<len;i++){const e=TS[i]+TN[i].data.length;if(e<=off)continue;const b=blk(TN[i]);if(pb&&b!==pb)s+=' ';pb=b;s+=TN[i].data.slice(Math.max(0,off-TS[i]))}return s.replace(/\s+/g,' ').trim().slice(0,len)}
 
 let saveT;
 function show(p,anim,anchor){
@@ -644,7 +659,7 @@ function updateUI(){
   $('#bPage').textContent=R.pdf?'Page '+(R.page+1)+' of '+R.pages:'Page '+(R.page+1)+' of '+R.pages+' in this chapter';
   $('#bPct').textContent=P100+'% of book';
   if(!sliding)$('#slider').value=Math.round(pct*1000);
-  const bm=!R.busy&&curBookmark();$('#ribbon').hidden=!bm;$('#rMark').classList.toggle('on',!!bm);
+  const fl=curFlags();$('#flags').innerHTML=fl.map(b=>{const c=flagColor(b);return '<i style="--fc:'+c+';right:calc(var(--mx) + '+(FLAGC.indexOf(c)*32)+'px)"></i>'}).join('');$('#rMark').classList.toggle('on',fl.length>0);
 }
 function tick(){const now=Date.now();if(R.t0&&!document.hidden){R.meta.secs=(R.meta.secs||0)+Math.min(now-R.t0,180000)/1000}R.t0=now}
 async function next(){
@@ -728,12 +743,36 @@ function toggleFs(){
 }
 $('#rFs').onclick=toggleFs;$('#fsLib').onclick=toggleFs;
 addEventListener('pointerup',e=>{if(P.autofs&&!document.fullscreenElement&&!e.target.closest('#fsLib,#rFs'))goFs()},true);
+/* --- abinhas coloridas (page flags), como post-its na lateral do livro --- */
+const FLAGC=['#ff8fb8','#ffb070','#ffe066','#9be38f','#8fd3f4','#c9a7ff'];
+const FLAGN=['Pink','Orange','Yellow','Green','Blue','Lilac'];
+const flagColor=b=>FLAGC.includes(b.c)?b.c:FLAGC[2];
+function curFlags(){
+  if(!R.meta||R.busy)return[];
+  if(R.pdf)return R.meta.bookmarks.filter(b=>b.off===R.page);
+  return R.meta.bookmarks.filter(b=>b.ch===R.ch&&offsetToPage(b.off)===R.page);
+}
+function curBookmark(){return curFlags()[0]||null}
 $('#rMark').onclick=()=>{
-  const bm=curBookmark();
-  if(bm){R.meta.bookmarks=R.meta.bookmarks.filter(b=>b!==bm);toast('Bookmark removed')}
-  else{const off=R.pdf?R.page:firstOffsetOnPage(R.page);R.meta.bookmarks.push({id:Date.now().toString(36),ch:R.pdf?0:R.ch,off,label:R.pdf?'Page '+(R.page+1):textAt(off,90),chap:chapLabel(),pct:Math.round(pctNow()*100),at:Date.now()});toast('Page bookmarked')}
-  saveMeta(R.meta);updateUI();
+  const here=curFlags().map(flagColor);
+  pop.dataset.mode='flag';
+  pop.innerHTML=FLAGC.map((c,i)=>'<button class="sw flag'+(here.includes(c)?' on':'')+'" data-c="'+c+'" style="--sc:'+c+'" aria-label="'+FLAGN[i]+' flag'+(here.includes(c)?' (on)':'')+'"></button>').join('')+(here.length?'<button class="tx" data-c="clear">Remove</button>':'');
+  placePop($('#rMark').getBoundingClientRect());
 };
+function toggleFlag(c){
+  const on=curFlags().find(b=>flagColor(b)===c);
+  if(on){R.meta.bookmarks=R.meta.bookmarks.filter(b=>b!==on);toast('Flag removed')}
+  else{const off=R.pdf?R.page:firstOffsetOnPage(R.page);const pf=pctNow();
+    R.meta.bookmarks.push({id:Date.now().toString(36),ch:R.pdf?0:R.ch,off,label:R.pdf?'Page '+(R.page+1):textAt(off,90),chap:chapLabel(),pct:Math.round(pf*100),pf,c,at:Date.now()});toast(FLAGN[FLAGC.indexOf(c)]+' flag added')}
+  saveMeta(R.meta);updateUI();renderRail();
+}
+function renderRail(){
+  const rail=$('#rail');if(!R.meta){rail.innerHTML='';return}
+  rail.innerHTML=R.meta.bookmarks.map(b=>{const c=flagColor(b);const pf=b.pf!=null?b.pf:(b.pct||0)/100;const lane=FLAGC.indexOf(c)%3;
+    return '<button data-flag="'+esc(b.id)+'" style="--fc:'+c+';top:'+(Math.min(1,Math.max(0,pf))*100).toFixed(2)+'%;margin-right:'+(lane*3)+'px" aria-label="Go to flag: '+esc((b.label||'').slice(0,40))+'"></button>'}).join('');
+}
+$('#rail').addEventListener('click',async e=>{const b=e.target.closest('[data-flag]');if(!b)return;const f=R.meta.bookmarks.find(x=>x.id===b.dataset.flag);if(!f)return;tick();
+  if(R.pdf)await pdfGo(f.off);else await openChapter(f.ch,{off:f.off})});
 let sliding=false;
 const sl=$('#slider');
 sl.addEventListener('input',()=>{sliding=true;const v=sl.value/1000;$('#bPct').textContent=Math.round(v*100)+'% of book';
@@ -802,6 +841,7 @@ picker.addEventListener('cancel',()=>{R.picking=false;R.pend=null;hidePop()});
 pop.addEventListener('pointerdown',e=>e.preventDefault());
 pop.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const c=b.dataset.c;
+  if(pop.dataset.mode==='flag'){hidePop();if(c==='clear'){const n=curFlags();R.meta.bookmarks=R.meta.bookmarks.filter(x=>!n.includes(x));saveMeta(R.meta);updateUI();renderRail();toast('Flags removed')}else toggleFlag(c);return}
   if(pop.dataset.mode==='new'){
     const s=getSelection();if(!s.rangeCount)return;const r=s.getRangeAt(0);const o=selOffsets(r);if(o.e<=o.s)return;
     R.pend={mode:'new',s:o.s,e:o.e,text:r.toString().replace(/\s+/g,' ').trim().slice(0,600)};
@@ -830,7 +870,7 @@ function editNote(h){
 }
 
 /* --- painel lateral --- */
-let tab='toc',hlF='';
+let tab='toc',hlF='',bmF='';
 function closeAll(){$('#drawer').hidden=true;$('#sheet').hidden=true;$('#modal').hidden=true;$('#scrim').hidden=true}
 $('#scrim').onclick=closeAll;
 $('#rToc').onclick=()=>{$('#drawer').hidden=false;$('#scrim').hidden=false;renderDrawer()};
@@ -843,8 +883,11 @@ function renderDrawer(){
     L.innerHTML=(R.toc&&R.toc.length)?R.toc.map((t,i)=>'<button class="di'+(t.label===cur&&(R.pdf?false:t.ch===R.ch)?' cur':'')+'" data-go="toc" data-i="'+i+'" style="padding-left:'+(20+t.d*18)+'px"'+(t.ch<0?' disabled':'')+'>'+esc(t.label)+'</button>').join(''):'<p class="dempty">This book has no table of contents.</p>';
     L.querySelector('.cur')?.scrollIntoView({block:'center'});
   }else if(tab==='bm'){
-    const list=[...m.bookmarks].sort((a,b)=>a.ch-b.ch||a.off-b.off);
-    L.innerHTML=list.length?list.map(b=>'<div class="di"><div class="row"><div><button class="di" style="border:0;padding:0;min-height:0" data-go="bm" data-id="'+esc(b.id)+'">'+esc(b.label||'Bookmark')+'<small>'+esc(b.chap||'')+' · '+b.pct+'%</small></button></div><button class="x" data-del="bm" data-id="'+esc(b.id)+'" aria-label="Delete bookmark">'+ICON.x+'</button></div></div>').join(''):'<p class="dempty">No bookmarks yet. Tap the bookmark icon in the top bar to save the current page.</p>';
+    const allB=[...m.bookmarks].sort((a,b)=>a.ch-b.ch||a.off-b.off);
+    const usedB=FLAGC.filter(c=>allB.some(b=>flagColor(b)===c));if(bmF&&!usedB.includes(bmF))bmF='';
+    const list=allB.filter(b=>!bmF||flagColor(b)===bmF);
+    const chipsB=usedB.length>1?'<div class="chips"><button class="chip" data-fb="" aria-pressed="'+!bmF+'">All</button>'+usedB.map(c=>'<button class="chip" data-fb="'+c+'" aria-pressed="'+(bmF===c)+'" aria-label="'+FLAGN[FLAGC.indexOf(c)]+' flags"><i style="background:'+c+';border-radius:3px 0 0 3px"></i></button>').join('')+'</div>':'';
+    L.innerHTML=allB.length?chipsB+list.map(b=>'<div class="di"><div class="row"><span class="fdot" style="--fc:'+flagColor(b)+'"></span><div><button class="di" style="border:0;padding:0;min-height:0" data-go="bm" data-id="'+esc(b.id)+'">'+esc(b.label||'Flag')+'<small>'+esc(b.chap||'')+' · '+b.pct+'%</small></button></div><button class="x" data-del="bm" data-id="'+esc(b.id)+'" aria-label="Delete flag">'+ICON.x+'</button></div></div>').join(''):'<p class="dempty">No flags yet. Tap the bookmark icon in the top bar and pick a color to stick a flag on the page.</p>';
   }else{
     const all=[...m.highlights].sort((a,b)=>a.ch-b.ch||a.s-b.s);
     const used=[...new Set(all.map(h=>hlColor(h.c)))];
@@ -864,8 +907,9 @@ function renderDrawer(){
 }
 $('#dlist').addEventListener('click',async e=>{
   const f=e.target.closest('[data-f]');if(f){hlF=f.dataset.f;renderDrawer();return}
+  const fb=e.target.closest('[data-fb]');if(fb){bmF=fb.dataset.fb;renderDrawer();return}
   const d=e.target.closest('[data-del]');
-  if(d){const id=d.dataset.id;if(d.dataset.del==='bm')R.meta.bookmarks=R.meta.bookmarks.filter(b=>b.id!==id);else{R.meta.highlights=R.meta.highlights.filter(h=>h.id!==id);if(!R.pdf)unwrap(id)}saveMeta(R.meta);renderDrawer();updateUI();return}
+  if(d){const id=d.dataset.id;if(d.dataset.del==='bm')R.meta.bookmarks=R.meta.bookmarks.filter(b=>b.id!==id);else{R.meta.highlights=R.meta.highlights.filter(h=>h.id!==id);if(!R.pdf)unwrap(id)}saveMeta(R.meta);renderDrawer();updateUI();renderRail();return}
   const g=e.target.closest('[data-go]');if(!g)return;closeAll();tick();
   if(g.dataset.go==='toc'){const t=R.toc[+g.dataset.i];if(t.ch<0)return;if(R.pdf)await pdfGo(t.ch);else await openChapter(t.ch,{frag:t.frag})}
   else if(g.dataset.go==='bm'){const b=R.meta.bookmarks.find(x=>x.id===g.dataset.id);if(!b)return;if(R.pdf)await pdfGo(b.off);else await openChapter(b.ch,{off:b.off})}
@@ -1022,7 +1066,7 @@ function renderPal(){
     '<button class="pt" data-p="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg><span>Undo</span></button>'+
     '<button class="pt" data-p="note" aria-label="Add post-it"><svg viewBox="0 0 24 24"><path d="M4 4h16v11l-5 5H4zM15 20v-5h5"/></svg><span>Post-it</span></button>'+
     '<button class="pb" data-p="next" aria-label="Next page">›</button>'+
-    '<button class="pdone" data-p="done">Done</button>';
+    '<button class="pdone" data-p="done">Done</button><span class="pdiag" id="pdiag">'+esc(lastDiag||'Tip: hold the pen button to erase')+'</span>';
 }
 pal.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -1037,11 +1081,17 @@ pal.addEventListener('click',e=>{
 $('#rPen').onclick=()=>setDraw(!reader.classList.contains('drawing'));
 let cur=null,swipe=null;
 /* botão lateral da caneta (ou a ponta de borracha) apaga, como no Samsung Notes */
-const penErase=e=>e.pointerType==='pen'&&(((e.buttons|0)&(2|32))!==0||e.button===2||e.button===5);
+const penErase=e=>e.pointerType==='pen'&&(((e.buttons|0)&(2|4|32))!==0||e.button===1||e.button===2||e.button===5);
+let lastDiag='';
+function diag(e){
+  const t=e.pointerType==='pen'?'Stylus':e.pointerType==='touch'?'Finger':'Mouse';
+  const d=t+' · buttons '+(e.buttons|0)+(penErase(e)?' · erasing':'');
+  if(d!==lastDiag){lastDiag=d;const el=$('#pdiag');if(el)el.textContent=d}
+}
 inkC.addEventListener('contextmenu',e=>e.preventDefault());
 function nrm(e){const r=inkC.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*1000)/1000,Math.round((e.clientY-r.top)/r.height*1000)/1000]}
 inkC.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='pen')IK.penSeen=true;
+  diag(e);if(e.pointerType==='pen')IK.penSeen=true;
   if(IK.placing){IK.placing=false;const [x,y]=nrm(e);const p=pageInfo();
     const n={id:Date.now().toString(36),k:p.key,sig:inkSig(),prefs:curPrefs(),ch:p.ch,off:p.off,pg:p.pg,chap:chapLabel(),x:Math.min(.92,Math.max(0,x-.02)),y:Math.min(.92,Math.max(0,y-.02)),c:PASTEL[0],strokes:[],at:Date.now(),fresh:true};
     noteEditor(n);return}
@@ -1052,7 +1102,7 @@ inkC.addEventListener('pointerdown',e=>{
   cur={t:IK.tool,c:IK.tool==='hl'?IK.hl:IK.pen,w:(IK.tool==='hl'?Math.max(16,P.fs*1.05):2.4)/W,p:nrm(e)};
 });
 inkC.addEventListener('pointermove',e=>{
-  if(!cur)return;
+  diag(e);if(!cur)return;
   if(!cur.er&&penErase(e)){endStroke(e);cur={er:true,before:curStrokes(false).slice()}}
   if(cur.er){erase(e);return}
   let evs=e.getCoalescedEvents?e.getCoalescedEvents():[];if(!evs.length)evs=[e];
@@ -1068,7 +1118,8 @@ function endStroke(e){
   arr.push({t:c.t,c:c.c,w:Math.round(c.w*10000)/10000,p:c.p});if(IK.hist.length>60)IK.hist.shift();
   saveInk();inkDraw();
 }
-inkC.addEventListener('pointerup',endStroke);inkC.addEventListener('pointercancel',endStroke);
+inkC.addEventListener('pointerup',endStroke);
+inkC.addEventListener('pointerover',diag);inkC.addEventListener('pointercancel',endStroke);
 function erase(e){
   const [x,y]=nrm(e);const r=inkC.getBoundingClientRect();const rad=16/r.width,ry=16/r.height;
   const arr=curStrokes(false);const keep=arr.filter(s=>{for(let i=0;i<s.p.length;i+=2)if(Math.abs(s.p[i]-x)<rad+s.w/2&&Math.abs(s.p[i+1]-y)<ry+s.w/2)return false;return true});
@@ -1114,11 +1165,45 @@ function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=
 async function askPersist(){try{if(navigator.storage&&navigator.storage.persist&&!(await navigator.storage.persisted()))await navigator.storage.persist()}catch{}}
 function showStoreWarn(){
   const w=$('#storeWarn');w.hidden=false;
+  if(AS){w.innerHTML='<b>Your books are saved to your Claude account.</b> This browser can\'t keep them on the tablet, so each book downloads again when you open it.';return}
   const gh=/github\.io$/.test(location.hostname);
   w.innerHTML='<b>Your books can\'t be saved here.</b> You can still read, but books you import will disappear when you close the app.'+
    (gh?'<ol><li>Make sure this is not an <b>Incognito</b> tab.</li><li>In Chrome, tap <b>⋮ → Settings → Site settings → Cookies</b> (or <b>Third-party cookies</b>) and make sure sites are <b>allowed</b> to save data. Also check <b>Site settings → All sites → github.io</b> and allow it.</li><li>Check the tablet has free storage space.</li><li>Close the app completely and open it again.</li></ol>'
       :'<p>This happens when the app is opened through the Claude link or inside the Claude app. Open your installed app instead: <a href="https://taisnlln-star.github.io/MY-SHELF/" target="_blank" rel="noopener">taisnlln-star.github.io/MY-SHELF</a></p>')+
    '<small>Details: '+esc(IDBERR||'storage unavailable')+'</small>';
+}
+/* --- livros guardados na conta Claude (não somem ao fechar) --- */
+const blobB64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(b)});
+function b64Bytes(s){const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+async function uploadBook(b,quiet){
+  if(!AS||!DB||!UID||b.asset||b.uploading)return;b.uploading=true;
+  try{
+    const lim=b.type==='pdf'?20*1048576:14.5*1048576;
+    if(b.data.size>lim){if(!quiet)toast('“'+b.title+'” is too big to save to your account; it stays on this tablet only',5000);return}
+    if(!quiet)toast('Saving “'+b.title+'” to your Claude account…',60000);
+    const file=b.type==='pdf'?b.data:new Blob([JSON.stringify({kind:'epub',b64:await blobB64(b.data)})],{type:'application/json'});
+    const up=await AS.upload(file);let cov=null;
+    if(b.cover){try{cov=(await AS.upload(b.cover)).id}catch{}}
+    b.asset=up.id;b.coverAsset=cov;
+    await DB.collection('data/users/'+UID).doc('k_'+b.id).set({id:b.id,title:b.title,author:b.author||'',type:b.type,size:b.size||0,added:b.added||Date.now(),asset:up.id,coverAsset:cov,updated:Date.now()});
+    if(IDB){const c={...b};delete c.uploading;idbPut('books',c)}
+    if(!quiet)toast('“'+b.title+'” is saved to your account ✓');
+  }catch(e){if(!quiet)toast('Could not save to your account ('+((e&&(e.code||e.name))||'error')+'). The book stays on this tablet.',5000)}
+  finally{b.uploading=false}
+}
+async function downloadBook(b){
+  if(!b.asset)throw new Error('the file is not on this device');
+  toast('Downloading “'+b.title+'”…',60000);
+  const r=await fetch('/_blob/'+encodeURIComponent(b.asset));if(!r.ok)throw new Error('download failed ('+r.status+')');
+  let blob=await r.blob();
+  if(b.type!=='pdf'){const j=JSON.parse(await blob.text());blob=new Blob([b64Bytes(j.b64)],{type:'application/epub+zip'})}
+  b.data=blob;if(!b.cover&&b.coverAsset){try{const c=await fetch('/_blob/'+encodeURIComponent(b.coverAsset));if(c.ok)b.cover=await c.blob()}catch{}}
+  if(IDB)idbPut('books',b);toast('Ready',1200);
+}
+function removeCloudBook(b){
+  if(!AS||!DB||!UID)return;
+  try{DB.collection('data/users/'+UID).doc('k_'+b.id).delete().catch(()=>{})}catch{}
+  for(const a of [b.asset,b.coverAsset])if(a)AS.delete(a).catch(()=>{});
 }
 /* ===== início ===== */
 (async()=>{
