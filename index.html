@@ -106,6 +106,7 @@ mark.hl[data-note]{text-decoration:underline dotted;text-underline-offset:3px}
 #reader[data-rt=sepia] #pdfc{filter:sepia(.35)}
 .mini{position:absolute;left:0;right:0;bottom:max(env(safe-area-inset-bottom),8px);display:flex;justify-content:space-between;gap:16px;padding:0 var(--mx);font-size:13px;color:var(--rmute);pointer-events:none}
 .mini span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ribbon{position:absolute;top:0;right:calc(var(--mx) - 6px);width:22px;height:34px;background:var(--acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);z-index:2}
 #flags{position:absolute;top:0;left:0;right:0;height:0;pointer-events:none;z-index:2}
 #flags i{position:absolute;top:0;width:26px;height:38px;border-radius:0 0 6px 6px;background:var(--fc);box-shadow:0 2px 5px rgba(0,0,0,.18);opacity:.95}
 #flags i::after{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:rgba(255,255,255,.35);border-radius:0 0 6px 6px}
@@ -224,7 +225,7 @@ body.drawing #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 
 <div id="reader" hidden data-rt="light" class="hide">
   <div id="vp"><div id="flow"></div><canvas id="pdfc" hidden></canvas></div>
-  <div id="flags"></div><div id="rail" aria-label="Page flags"></div>
+  <div id="ribbon" hidden></div>
   <div id="edge" aria-hidden="true"></div>
   <canvas id="ink"></canvas><div id="notesL"></div>
   <button id="inkChip" hidden>✎ Handwriting here was made with other text settings. Tap to show it.</button>
@@ -252,7 +253,7 @@ body.drawing #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
 <aside id="drawer" hidden>
   <div class="tabs" role="tablist">
     <button role="tab" data-t="toc" aria-selected="true">Contents</button>
-    <button role="tab" data-t="bm" aria-selected="false">Flags</button>
+    <button role="tab" data-t="bm" aria-selected="false">Bookmarks</button>
     <button role="tab" data-t="hl" aria-selected="false">Highlights</button>
   </div>
   <div class="dlist" id="dlist"></div>
@@ -659,7 +660,7 @@ function updateUI(){
   $('#bPage').textContent=R.pdf?'Page '+(R.page+1)+' of '+R.pages:'Page '+(R.page+1)+' of '+R.pages+' in this chapter';
   $('#bPct').textContent=P100+'% of book';
   if(!sliding)$('#slider').value=Math.round(pct*1000);
-  const fl=curFlags();$('#flags').innerHTML=fl.map(b=>{const c=flagColor(b);return '<i style="--fc:'+c+';right:calc(var(--mx) + '+(FLAGC.indexOf(c)*32)+'px)"></i>'}).join('');$('#rMark').classList.toggle('on',fl.length>0);
+  const fl=curFlags();$('#ribbon').hidden=!fl.length;$('#rMark').classList.toggle('on',fl.length>0);
 }
 function tick(){const now=Date.now();if(R.t0&&!document.hidden){R.meta.secs=(R.meta.secs||0)+Math.min(now-R.t0,180000)/1000}R.t0=now}
 async function next(){
@@ -754,10 +755,10 @@ function curFlags(){
 }
 function curBookmark(){return curFlags()[0]||null}
 $('#rMark').onclick=()=>{
-  const here=curFlags().map(flagColor);
-  pop.dataset.mode='flag';
-  pop.innerHTML=FLAGC.map((c,i)=>'<button class="sw flag'+(here.includes(c)?' on':'')+'" data-c="'+c+'" style="--sc:'+c+'" aria-label="'+FLAGN[i]+' flag'+(here.includes(c)?' (on)':'')+'"></button>').join('')+(here.length?'<button class="tx" data-c="clear">Remove</button>':'');
-  placePop($('#rMark').getBoundingClientRect());
+  const bm=curBookmark();
+  if(bm){R.meta.bookmarks=R.meta.bookmarks.filter(b=>b!==bm);toast('Bookmark removed')}
+  else{const off=R.pdf?R.page:firstOffsetOnPage(R.page);const pf=pctNow();R.meta.bookmarks.push({id:Date.now().toString(36),ch:R.pdf?0:R.ch,off,label:R.pdf?'Page '+(R.page+1):textAt(off,90),chap:chapLabel(),pct:Math.round(pf*100),pf,at:Date.now()});toast('Page bookmarked')}
+  saveMeta(R.meta);updateUI();
 };
 function toggleFlag(c){
   const on=curFlags().find(b=>flagColor(b)===c);
@@ -766,13 +767,7 @@ function toggleFlag(c){
     R.meta.bookmarks.push({id:Date.now().toString(36),ch:R.pdf?0:R.ch,off,label:R.pdf?'Page '+(R.page+1):textAt(off,90),chap:chapLabel(),pct:Math.round(pf*100),pf,c,at:Date.now()});toast(FLAGN[FLAGC.indexOf(c)]+' flag added')}
   saveMeta(R.meta);updateUI();renderRail();
 }
-function renderRail(){
-  const rail=$('#rail');if(!R.meta){rail.innerHTML='';return}
-  rail.innerHTML=R.meta.bookmarks.map(b=>{const c=flagColor(b);const pf=b.pf!=null?b.pf:(b.pct||0)/100;const lane=FLAGC.indexOf(c)%3;
-    return '<button data-flag="'+esc(b.id)+'" style="--fc:'+c+';top:'+(Math.min(1,Math.max(0,pf))*100).toFixed(2)+'%;margin-right:'+(lane*3)+'px" aria-label="Go to flag: '+esc((b.label||'').slice(0,40))+'"></button>'}).join('');
-}
-$('#rail').addEventListener('click',async e=>{const b=e.target.closest('[data-flag]');if(!b)return;const f=R.meta.bookmarks.find(x=>x.id===b.dataset.flag);if(!f)return;tick();
-  if(R.pdf)await pdfGo(f.off);else await openChapter(f.ch,{off:f.off})});
+function renderRail(){}
 let sliding=false;
 const sl=$('#slider');
 sl.addEventListener('input',()=>{sliding=true;const v=sl.value/1000;$('#bPct').textContent=Math.round(v*100)+'% of book';
@@ -886,8 +881,8 @@ function renderDrawer(){
     const allB=[...m.bookmarks].sort((a,b)=>a.ch-b.ch||a.off-b.off);
     const usedB=FLAGC.filter(c=>allB.some(b=>flagColor(b)===c));if(bmF&&!usedB.includes(bmF))bmF='';
     const list=allB.filter(b=>!bmF||flagColor(b)===bmF);
-    const chipsB=usedB.length>1?'<div class="chips"><button class="chip" data-fb="" aria-pressed="'+!bmF+'">All</button>'+usedB.map(c=>'<button class="chip" data-fb="'+c+'" aria-pressed="'+(bmF===c)+'" aria-label="'+FLAGN[FLAGC.indexOf(c)]+' flags"><i style="background:'+c+';border-radius:3px 0 0 3px"></i></button>').join('')+'</div>':'';
-    L.innerHTML=allB.length?chipsB+list.map(b=>'<div class="di"><div class="row"><span class="fdot" style="--fc:'+flagColor(b)+'"></span><div><button class="di" style="border:0;padding:0;min-height:0" data-go="bm" data-id="'+esc(b.id)+'">'+esc(b.label||'Flag')+'<small>'+esc(b.chap||'')+' · '+b.pct+'%</small></button></div><button class="x" data-del="bm" data-id="'+esc(b.id)+'" aria-label="Delete flag">'+ICON.x+'</button></div></div>').join(''):'<p class="dempty">No flags yet. Tap the bookmark icon in the top bar and pick a color to stick a flag on the page.</p>';
+    const chipsB='';0&&usedB.length>1?'<div class="chips"><button class="chip" data-fb="" aria-pressed="'+!bmF+'">All</button>'+usedB.map(c=>'<button class="chip" data-fb="'+c+'" aria-pressed="'+(bmF===c)+'" aria-label="'+FLAGN[FLAGC.indexOf(c)]+' flags"><i style="background:'+c+';border-radius:3px 0 0 3px"></i></button>').join('')+'</div>':'';
+    L.innerHTML=allB.length?chipsB+list.map(b=>'<div class="di"><div class="row"><div><button class="di" style="border:0;padding:0;min-height:0" data-go="bm" data-id="'+esc(b.id)+'">'+esc(b.label||'Bookmark')+'<small>'+esc(b.chap||'')+' · '+b.pct+'%</small></button></div><button class="x" data-del="bm" data-id="'+esc(b.id)+'" aria-label="Delete bookmark">'+ICON.x+'</button></div></div>').join(''):'<p class="dempty">No bookmarks yet. Tap the bookmark icon in the top bar to save the current page.</p>';
   }else{
     const all=[...m.highlights].sort((a,b)=>a.ch-b.ch||a.s-b.s);
     const used=[...new Set(all.map(h=>hlColor(h.c)))];
@@ -1162,6 +1157,14 @@ function noteEditor(n){
 }
 function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,w,h)}drawStrokes(x,strokes,w,h,null,true);return c.toDataURL()}
 
+const APPV='v10';
+async function statusLine(){
+  let pers='unknown';try{pers=navigator.storage&&navigator.storage.persisted?((await navigator.storage.persisted())?'yes':'no'):'n/a'}catch{}
+  const where=/github\.io$/.test(location.hostname)?'GitHub app':/claude/.test(location.hostname)||!/^https?:$/.test(location.protocol)?'Claude link':location.hostname;
+  const st=IDB?'working ✓':'BLOCKED ✗ ('+(IDBERR||'unavailable')+')';
+  const acc=AS&&DB?'books saved to your Claude account ✓':DB?'only progress syncs (no file storage)':'not connected';
+  $('#syncNote').innerHTML='<b>Storage check</b> · '+esc(APPV)+' · '+esc(where)+'<br>Tablet storage: '+esc(st)+' · protected from cleanup: '+esc(pers)+'<br>Claude account: '+esc(acc)+'<br>Books on shelf now: '+BOOKS.size;
+}
 async function askPersist(){try{if(navigator.storage&&navigator.storage.persist&&!(await navigator.storage.persisted()))await navigator.storage.persist()}catch{}}
 function showStoreWarn(){
   const w=$('#storeWarn');w.hidden=false;
@@ -1209,7 +1212,8 @@ function removeCloudBook(b){
 (async()=>{
   try{IDB=await idbOpen();for(const b of await idbAll('books'))BOOKS.set(b.id,b);for(const m of await idbAll('meta'))META.set(m.id,m)}
   catch(e){IDB=null;IDBERR=((e&&e.name)||'Error')+(e&&e.message?': '+e.message:'');showStoreWarn()}
-  renderLib();applyLight();askPersist();
+  if(IDB){try{await tx('meta','readwrite',st=>st.put({id:'__test',t:Date.now()}));const v=await tx('meta','readonly',st=>st.get('__test'));if(!v)throw new Error('read back failed');await idbDel('meta','__test');META.delete('__test')}catch(e){IDBERR='write test failed: '+((e&&e.name)||e);IDB=null;showStoreWarn()}}
+  renderLib();applyLight();await askPersist();statusLine();
   try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')}catch{}
 })();
 }
