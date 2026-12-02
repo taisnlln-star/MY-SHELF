@@ -73,6 +73,7 @@ select.search{width:auto;padding-right:10px}
 .more{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;display:grid;place-items:center}
 .more svg{width:18px;height:18px;fill:currentColor}
 .drop{position:fixed;inset:0;background:color-mix(in srgb,var(--acc) 18%,transparent);border:3px dashed var(--acc);z-index:50;display:grid;place-items:center;font:600 24px Literata,serif;pointer-events:none}
+.storewarn,#storeWarn{background:#fff4d6;color:#4a3500;border:1px solid #f0d27a;border-radius:16px;padding:16px 18px;margin:8px 0 16px;font-size:15px;line-height:1.45}#storeWarn ol{margin:8px 0;padding-left:20px}#storeWarn li{margin:4px 0}#storeWarn small{display:block;margin-top:6px;opacity:.7;overflow-wrap:anywhere}#storeWarn a{color:#2846c4}
 .note{font-size:13px;color:var(--mute);margin-top:40px;max-width:70ch}
 
 /* ---------- Leitor ---------- */
@@ -203,6 +204,7 @@ body.drawing #toast{bottom:calc(env(safe-area-inset-bottom) + 120px)}
     <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
   </div>
   <div class="wrap">
+    <div id="storeWarn" hidden></div>
     <section id="hero"></section>
     <section id="shelf"></section>
     <p class="note" id="syncNote">Your books, progress, bookmarks and highlights are stored on this tablet. Clearing the browser data or uninstalling the app erases everything.</p>
@@ -264,7 +266,7 @@ const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;retu
 const COVERS=['#1f3a5f','#7a2e3a','#2f5d50','#5b3f8c','#8a5a1f','#283845','#9c3d2b','#3d5a80','#4a4e69','#6b4226'];
 
 /* ===== IndexedDB ===== */
-let IDB;
+let IDB,IDBERR='';
 const idbOpen=()=>new Promise((ok,no)=>{
   let done=false;const r=indexedDB.open('estante',2);
   r.onupgradeneeded=()=>{const d=r.result;for(const n of ['books','meta','ink'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};
@@ -409,8 +411,7 @@ async function importFiles(list){
         if(e.cover){const b=await e.z.bytes(e.cover.href);if(b)cover=new Blob([b],{type:e.cover.type||'image/jpeg'})}
         book={id,type:'epub',title:e.title,author:e.author,cover,size:buf.byteLength,added:Date.now(),data:new Blob([buf],{type:'application/epub+zip'})};
       }
-      if(!IDB)throw new Error('this browser cannot store books');
-      await tx('books','readwrite',st=>st.put(book)).catch(e=>{throw new Error('could not save it on the tablet ('+((e&&e.name)||'storage error')+')')});BOOKS.set(id,book);askPersist();const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
+      if(IDB)await tx('books','readwrite',st=>st.put(book)).catch(e=>{IDBERR=(e&&e.name)||'storage error';showStoreWarn()});BOOKS.set(id,book);askPersist();const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
     }catch(err){toast('Could not open '+f.name+': '+(err.message||err),5000)}
   }
   if(ok)toast(ok===1?'Book added':ok+' books added');
@@ -1111,10 +1112,18 @@ function noteEditor(n){
 function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,w,h)}drawStrokes(x,strokes,w,h,null,true);return c.toDataURL()}
 
 async function askPersist(){try{if(navigator.storage&&navigator.storage.persist&&!(await navigator.storage.persisted()))await navigator.storage.persist()}catch{}}
+function showStoreWarn(){
+  const w=$('#storeWarn');w.hidden=false;
+  const gh=/github\.io$/.test(location.hostname);
+  w.innerHTML='<b>Your books can\'t be saved here.</b> You can still read, but books you import will disappear when you close the app.'+
+   (gh?'<ol><li>Make sure this is not an <b>Incognito</b> tab.</li><li>In Chrome, tap <b>⋮ → Settings → Site settings → Cookies</b> (or <b>Third-party cookies</b>) and make sure sites are <b>allowed</b> to save data. Also check <b>Site settings → All sites → github.io</b> and allow it.</li><li>Check the tablet has free storage space.</li><li>Close the app completely and open it again.</li></ol>'
+      :'<p>This happens when the app is opened through the Claude link or inside the Claude app. Open your installed app instead: <a href="https://taisnlln-star.github.io/MY-SHELF/" target="_blank" rel="noopener">taisnlln-star.github.io/MY-SHELF</a></p>')+
+   '<small>Details: '+esc(IDBERR||'storage unavailable')+'</small>';
+}
 /* ===== início ===== */
 (async()=>{
   try{IDB=await idbOpen();for(const b of await idbAll('books'))BOOKS.set(b.id,b);for(const m of await idbAll('meta'))META.set(m.id,m)}
-  catch{toast('This browser cannot store books here. They will disappear when you close the page.',6000)}
+  catch(e){IDB=null;IDBERR=((e&&e.name)||'Error')+(e&&e.message?': '+e.message:'');showStoreWarn()}
   renderLib();applyLight();askPersist();
   try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')}catch{}
 })();
