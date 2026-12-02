@@ -279,18 +279,37 @@ const COVERS=['#1f3a5f','#7a2e3a','#2f5d50','#5b3f8c','#8a5a1f','#283845','#9c3d
 
 /* ===== IndexedDB ===== */
 let IDB,IDBERR='';
-const idbOpen=()=>new Promise((ok,no)=>{
-  let done=false;const r=indexedDB.open('estante',2);
+const idbOpen=(name='myshelf',ver=1,ms=3500)=>new Promise((ok,no)=>{
+  let done=false;let r;try{r=indexedDB.open(name,ver)}catch(e){no(e);return}
   r.onupgradeneeded=()=>{const d=r.result;for(const n of ['books','meta','ink'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};
-  r.onsuccess=()=>{done=true;const d=r.result;d.onversionchange=()=>{try{d.close()}catch{}toast('The app was updated. Close and reopen it.',6000)};ok(d)};
-  r.onerror=()=>{done=true;no(r.error)};
-  r.onblocked=()=>toast('Close the other open copies of this app (Chrome tabs too), then reopen it, to see your books.',9000);
-  setTimeout(()=>{if(!done)toast('Still opening your library… If it stays empty, close other copies of the app and reopen it.',9000)},4000);
+  r.onsuccess=()=>{const d=r.result;if(done){try{d.close()}catch{}return}done=true;d.onversionchange=()=>{try{d.close()}catch{}};ok(d)};
+  r.onerror=()=>{if(done)return;done=true;no(r.error)};
+  setTimeout(()=>{if(!done){done=true;no(new Error('database did not open (timeout)'))}},ms);
 });
-const tx=(st,mode,fn)=>new Promise((ok,no)=>{const t=IDB.transaction(st,mode);const s=t.objectStore(st);const r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)});
-const idbAll=st=>IDB?tx(st,'readonly',s=>s.getAll()):Promise.resolve([]);
-const idbPut=(st,v)=>IDB?tx(st,'readwrite',s=>s.put(v)).catch(()=>{}):Promise.resolve();
-const idbDel=(st,k)=>IDB?tx(st,'readwrite',s=>s.delete(k)).catch(()=>{}):Promise.resolve();
+let CS=null;const HAS=()=>!!(IDB||CS);
+const tx=(st,mode,fn,db=IDB)=>new Promise((ok,no)=>{const t=db.transaction(st,mode);const s=t.objectStore(st);const r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)});
+/* armazenamento reserva (Cache Storage) quando o banco de dados do navegador trava */
+const csKey=(st,id,ext)=>'./__store/'+st+'/'+encodeURIComponent(id)+ext;
+async function csPut(st,v){
+  if(st==='books'){const {data,cover,uploading,...m}=v;m.local=true;
+    if(data)await CS.put(csKey(st,v.id,'.data'),new Response(data,{headers:{'content-type':data.type||'application/octet-stream'}}));
+    if(cover)await CS.put(csKey(st,v.id,'.cover'),new Response(cover,{headers:{'content-type':cover.type||'image/jpeg'}}));
+    await CS.put(csKey(st,v.id,'.json'),new Response(JSON.stringify(m),{headers:{'content-type':'application/json'}}));}
+  else await CS.put(csKey(st,v.id,'.json'),new Response(JSON.stringify(v),{headers:{'content-type':'application/json'}}));
+}
+async function csGet(st,id){const r=await CS.match(csKey(st,id,'.json'));return r?r.json():undefined}
+async function csAll(st){
+  const out=[];for(const req of await CS.keys()){const u=req.url;if(!u.includes('/__store/'+st+'/')||!u.endsWith('.json'))continue;
+    try{const v=await (await CS.match(req)).json();if(st==='books'){v.data=null;const c=await CS.match(csKey(st,v.id,'.cover'));v.cover=c?await c.blob():null}out.push(v)}catch{}}
+  return out;
+}
+async function csDel(st,id){for(const e of ['.json','.data','.cover'])await CS.delete(csKey(st,id,e))}
+async function sPut(st,v){if(IDB)return tx(st,'readwrite',s=>s.put(v));if(CS)return csPut(st,v)}
+const idbAll=st=>IDB?tx(st,'readonly',s=>s.getAll()):CS?csAll(st):Promise.resolve([]);
+const idbGet=(st,k)=>IDB?tx(st,'readonly',s=>s.get(k)):CS?csGet(st,k):Promise.resolve(undefined);
+const idbPut=(st,v)=>sPut(st,v).catch(()=>{});
+const idbDel=(st,k)=>IDB?tx(st,'readwrite',s=>s.delete(k)).catch(()=>{}):CS?csDel(st,k).catch(()=>{}):Promise.resolve();
+async function loadLocalData(b){const r=await CS.match(csKey('books',b.id,'.data'));if(!r)throw new Error('the file was not found on this tablet');b.data=await r.blob()}
 
 /* ===== estado ===== */
 const BOOKS=new Map(), META=new Map(), COVURL=new Map();
@@ -425,7 +444,7 @@ async function importFiles(list){
         if(e.cover){const b=await e.z.bytes(e.cover.href);if(b)cover=new Blob([b],{type:e.cover.type||'image/jpeg'})}
         book={id,type:'epub',title:e.title,author:e.author,cover,size:buf.byteLength,added:Date.now(),data:new Blob([buf],{type:'application/epub+zip'})};
       }
-      if(IDB)await tx('books','readwrite',st=>st.put(book)).catch(e=>{IDBERR=(e&&e.name)||'storage error';showStoreWarn()});BOOKS.set(id,book);askPersist();uploadBook(book);const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
+      if(HAS())await sPut('books',book).catch(e=>{IDBERR=(e&&e.name)||'storage error';showStoreWarn()});BOOKS.set(id,book);askPersist();uploadBook(book);const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
     }catch(err){toast('Could not open '+f.name+': '+(err.message||err),5000)}
   }
   if(ok)toast(ok===1?'Book added':ok+' books added');
@@ -521,7 +540,7 @@ async function openBook(id){
   applyPrefs();
   R.ink=await loadInk(id);IK.hist=[];
   try{
-    if(!b.data)await downloadBook(b);
+    if(!b.data){if(b.local&&CS)await loadLocalData(b);else await downloadBook(b)}
     const buf=await b.data.arrayBuffer();
     if(b.type==='pdf'){
       const lib=await pdfLib();R.pdf=await lib.getDocument({data:buf}).promise;R.ep=null;
@@ -977,7 +996,7 @@ let inkSaveT;
 function inkSig(){if(R.pdf)return '';const sp=R.step!==R.W+R.gap?0:(flow.style.columnWidth!==R.W+'px'?1:0);return [P.fs,P.ff,P.lh,P.mg,P.ta,sp,R.W,R.H].join('|')+(P.dys?'|d':'')}
 function curPrefs(){return{fs:P.fs,ff:P.ff,lh:P.lh,mg:P.mg,ta:P.ta,spread:P.spread,dys:!!P.dys}}
 async function loadInk(id){
-  let v=null;try{v=IDB?await tx('ink','readonly',s=>s.get(id)):null}catch{}
+  let v=null;try{v=HAS()?await idbGet('ink',id):null}catch{}
   v=v||{id,pages:{},notes:[],updated:0};
   if(DB&&UID){try{const d=await Promise.race([DB.collection('data/users/'+UID).doc('i_'+id).get(),new Promise((_,n)=>setTimeout(()=>n(0),5000))]);
     if(d.exists){const c=d.data();if((c.updated||0)>(v.updated||0))v={...c,id}}}catch{}}
@@ -1157,11 +1176,11 @@ function noteEditor(n){
 }
 function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,w,h)}drawStrokes(x,strokes,w,h,null,true);return c.toDataURL()}
 
-const APPV='v10';
+const APPV='v11';let STORE_READY=false;
 async function statusLine(){
   let pers='unknown';try{pers=navigator.storage&&navigator.storage.persisted?((await navigator.storage.persisted())?'yes':'no'):'n/a'}catch{}
   const where=/github\.io$/.test(location.hostname)?'GitHub app':/claude/.test(location.hostname)||!/^https?:$/.test(location.protocol)?'Claude link':location.hostname;
-  const st=IDB?'working ✓':'BLOCKED ✗ ('+(IDBERR||'unavailable')+')';
+  const st=!STORE_READY?'checking…':IDB?'working ✓':CS?'working ✓ (backup storage'+(IDBERR?'; database: '+IDBERR:'')+')':'BLOCKED ✗ ('+(IDBERR||'unavailable')+')';
   const acc=AS&&DB?'books saved to your Claude account ✓':DB?'only progress syncs (no file storage)':'not connected';
   $('#syncNote').innerHTML='<b>Storage check</b> · '+esc(APPV)+' · '+esc(where)+'<br>Tablet storage: '+esc(st)+' · protected from cleanup: '+esc(pers)+'<br>Claude account: '+esc(acc)+'<br>Books on shelf now: '+BOOKS.size;
 }
@@ -1189,7 +1208,7 @@ async function uploadBook(b,quiet){
     if(b.cover){try{cov=(await AS.upload(b.cover)).id}catch{}}
     b.asset=up.id;b.coverAsset=cov;
     await DB.collection('data/users/'+UID).doc('k_'+b.id).set({id:b.id,title:b.title,author:b.author||'',type:b.type,size:b.size||0,added:b.added||Date.now(),asset:up.id,coverAsset:cov,updated:Date.now()});
-    if(IDB){const c={...b};delete c.uploading;idbPut('books',c)}
+    if(HAS()&&b.data){const c={...b};delete c.uploading;idbPut('books',c)}
     if(!quiet)toast('“'+b.title+'” is saved to your account ✓');
   }catch(e){if(!quiet)toast('Could not save to your account ('+((e&&(e.code||e.name))||'error')+'). The book stays on this tablet.',5000)}
   finally{b.uploading=false}
@@ -1201,7 +1220,7 @@ async function downloadBook(b){
   let blob=await r.blob();
   if(b.type!=='pdf'){const j=JSON.parse(await blob.text());blob=new Blob([b64Bytes(j.b64)],{type:'application/epub+zip'})}
   b.data=blob;if(!b.cover&&b.coverAsset){try{const c=await fetch('/_blob/'+encodeURIComponent(b.coverAsset));if(c.ok)b.cover=await c.blob()}catch{}}
-  if(IDB)idbPut('books',b);toast('Ready',1200);
+  if(HAS())idbPut('books',b);toast('Ready',1200);
 }
 function removeCloudBook(b){
   if(!AS||!DB||!UID)return;
@@ -1210,10 +1229,17 @@ function removeCloudBook(b){
 }
 /* ===== início ===== */
 (async()=>{
-  try{IDB=await idbOpen();for(const b of await idbAll('books'))BOOKS.set(b.id,b);for(const m of await idbAll('meta'))META.set(m.id,m)}
-  catch(e){IDB=null;IDBERR=((e&&e.name)||'Error')+(e&&e.message?': '+e.message:'');showStoreWarn()}
-  if(IDB){try{await tx('meta','readwrite',st=>st.put({id:'__test',t:Date.now()}));const v=await tx('meta','readonly',st=>st.get('__test'));if(!v)throw new Error('read back failed');await idbDel('meta','__test');META.delete('__test')}catch(e){IDBERR='write test failed: '+((e&&e.name)||e);IDB=null;showStoreWarn()}}
-  renderLib();applyLight();await askPersist();statusLine();
+  renderLib();applyLight();statusLine();
+  const test=async()=>{await sPut('meta',{id:'__test',t:Date.now()});const v=await idbGet('meta','__test');if(!v)throw new Error('read back failed');await idbDel('meta','__test')};
+  try{IDB=await idbOpen('myshelf',1,3500);await test()}catch(e){IDB=null;IDBERR=((e&&e.name)||'Error')+(e&&e.message?': '+e.message:'')}
+  if(!IDB){try{if(!window.caches)throw new Error('no cache storage');CS=await caches.open('myshelf-store');await test()}catch(e){CS=null;IDBERR+=' / backup: '+((e&&e.name)||'')+' '+((e&&e.message)||'')}}
+  if(HAS()){
+    for(const b of await idbAll('books'))BOOKS.set(b.id,b);for(const m of await idbAll('meta'))META.set(m.id,m);
+    /* traz o que estiver no banco antigo, se ele abrir */
+    idbOpen('estante',2,2500).then(async old=>{let n=0;try{for(const b of await tx('books','readonly',s=>s.getAll(),old))if(!BOOKS.has(b.id)&&b.data){BOOKS.set(b.id,b);await sPut('books',b);n++}
+      for(const m of await tx('meta','readonly',s=>s.getAll(),old))if(!META.has(m.id)){META.set(m.id,m);await sPut('meta',m)}}catch{}if(n){renderLib();statusLine()}}).catch(()=>{});
+  }else showStoreWarn();
+  STORE_READY=true;renderLib();await askPersist();statusLine();
   try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')}catch{}
 })();
 }
