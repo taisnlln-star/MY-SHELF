@@ -9,8 +9,11 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>My Shelf</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Figtree:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Figtree:wght@400;500;600;700&family=Lexend:wght@400;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
 <style>
+@font-face{font-family:OpenDyslexic;font-style:normal;font-weight:400;font-display:swap;src:url(https://cdn.jsdelivr.net/fontsource/fonts/opendyslexic@5.3.0/latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:OpenDyslexic;font-style:normal;font-weight:700;font-display:swap;src:url(https://cdn.jsdelivr.net/fontsource/fonts/opendyslexic@5.3.0/latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:OpenDyslexic;font-style:italic;font-weight:400;font-display:swap;src:url(https://cdn.jsdelivr.net/fontsource/fonts/opendyslexic@5.3.0/latin-400-italic.woff2) format('woff2')}
 /* VOICE: calmo, silencioso, como um e-reader; nada compete com o texto.
    IDEA: a estante de um leitor de e-ink — capas em fila, um livro "em mãos" no topo.
    PICTURE: o livro que você está lendo, grande, com a capa e o progresso.
@@ -80,6 +83,9 @@ select.search{width:auto;padding-right:10px}
 #flow{height:100%;column-fill:auto;font-family:var(--ff);font-size:var(--fs);line-height:var(--lh);text-align:var(--ta);hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;will-change:transform}
 #flow.anim{transition:transform .22s ease}
 #flow p{margin:0 0 .55em}
+#flow.dys{letter-spacing:.05em;word-spacing:.2em;hyphens:none;-webkit-hyphens:none;text-align:left}
+#flow.dys p{margin-bottom:1em}
+#flow.dys i,#flow.dys em{font-style:normal;font-weight:700}
 #flow h1,#flow h2,#flow h3,#flow h4{line-height:1.2;text-align:left;break-after:avoid;margin:.4em 0 .7em;font-weight:600}
 #flow h1{font-size:1.6em}#flow h2{font-size:1.35em}#flow h3{font-size:1.15em}#flow h4{font-size:1em}
 #flow img,#flow svg{max-width:100%;max-height:calc(var(--H) - 1.5em);height:auto;object-fit:contain;break-inside:avoid;display:block;margin:.5em auto}
@@ -259,7 +265,14 @@ const COVERS=['#1f3a5f','#7a2e3a','#2f5d50','#5b3f8c','#8a5a1f','#283845','#9c3d
 
 /* ===== IndexedDB ===== */
 let IDB;
-const idbOpen=()=>new Promise((ok,no)=>{const r=indexedDB.open('estante',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of ['books','meta','ink'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const idbOpen=()=>new Promise((ok,no)=>{
+  let done=false;const r=indexedDB.open('estante',2);
+  r.onupgradeneeded=()=>{const d=r.result;for(const n of ['books','meta','ink'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};
+  r.onsuccess=()=>{done=true;const d=r.result;d.onversionchange=()=>{try{d.close()}catch{}toast('The app was updated. Close and reopen it.',6000)};ok(d)};
+  r.onerror=()=>{done=true;no(r.error)};
+  r.onblocked=()=>toast('Close the other open copies of this app (Chrome tabs too), then reopen it, to see your books.',9000);
+  setTimeout(()=>{if(!done)toast('Still opening your library… If it stays empty, close other copies of the app and reopen it.',9000)},4000);
+});
 const tx=(st,mode,fn)=>new Promise((ok,no)=>{const t=IDB.transaction(st,mode);const s=t.objectStore(st);const r=fn(s);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)});
 const idbAll=st=>IDB?tx(st,'readonly',s=>s.getAll()):Promise.resolve([]);
 const idbPut=(st,v)=>IDB?tx(st,'readwrite',s=>s.put(v)).catch(()=>{}):Promise.resolve();
@@ -267,7 +280,7 @@ const idbDel=(st,k)=>IDB?tx(st,'readwrite',s=>s.delete(k)).catch(()=>{}):Promise
 
 /* ===== estado ===== */
 const BOOKS=new Map(), META=new Map(), COVURL=new Map();
-const DEFP={br:100,wm:0,autoWarm:false,nightWm:60,cc:[],lastC:'y',autofs:false,fs:20,ff:'Literata',lh:1.6,mg:'m',ta:'justify',rt:'light',spread:true,updated:0};
+const DEFP={dys:false,br:100,wm:0,autoWarm:false,nightWm:60,cc:[],lastC:'y',autofs:false,fs:20,ff:'Literata',lh:1.6,mg:'m',ta:'justify',rt:'light',spread:true,updated:0};
 let P={...DEFP};
 let DB=null, UID=null;
 try{const p=JSON.parse(localStorage.getItem('estante-prefs')||'null');if(p)P={...DEFP,...p}}catch{}
@@ -396,7 +409,8 @@ async function importFiles(list){
         if(e.cover){const b=await e.z.bytes(e.cover.href);if(b)cover=new Blob([b],{type:e.cover.type||'image/jpeg'})}
         book={id,type:'epub',title:e.title,author:e.author,cover,size:buf.byteLength,added:Date.now(),data:new Blob([buf],{type:'application/epub+zip'})};
       }
-      await idbPut('books',book);BOOKS.set(id,book);const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
+      if(!IDB)throw new Error('this browser cannot store books');
+      await tx('books','readwrite',st=>st.put(book)).catch(e=>{throw new Error('could not save it on the tablet ('+((e&&e.name)||'storage error')+')')});BOOKS.set(id,book);askPersist();const m=metaFor(id);m.title=book.title;m.author=book.author;if(!m.updated)saveMeta(m);ok++;
     }catch(err){toast('Could not open '+f.name+': '+(err.message||err),5000)}
   }
   if(ok)toast(ok===1?'Book added':ok+' books added');
@@ -470,7 +484,8 @@ function applyPrefs(){
   const mx={s:16,m:34,l:60}[P.mg]||34;const w=innerWidth;const mxx=Math.round(w>900?mx*1.6:mx);
   reader.style.setProperty('--mx',mxx+'px');
   flow.style.setProperty('--fs',P.fs+'px');flow.style.setProperty('--lh',P.lh);flow.style.setProperty('--ta',P.ta);
-  flow.style.setProperty('--ff',P.ff==='Atkinson Hyperlegible'?'"Atkinson Hyperlegible",system-ui,sans-serif':'"'+P.ff+'",Georgia,serif');
+  flow.style.setProperty('--ff',P.ff==='OpenDyslexic'?'OpenDyslexic,Lexend,"Atkinson Hyperlegible",sans-serif':P.ff==='Lexend'?'Lexend,sans-serif':P.ff==='Atkinson Hyperlegible'?'"Atkinson Hyperlegible",system-ui,sans-serif':'"'+P.ff+'",Georgia,serif');
+  flow.classList.toggle('dys',!!P.dys);
   const top=40,bot=46;
   let W=w-2*mxx,H=innerHeight-top-bot;const gap=mxx*2;
   const spread=P.spread&&w>=900&&w>innerHeight*1.15&&R.book&&R.book.type==='epub';
@@ -505,7 +520,6 @@ async function openBook(id){
     }
   }catch(err){toast('Could not open: '+(err.message||err),5000);closeReader();return}
   R.meta.opened=Date.now();R.t0=Date.now();saveMeta(R.meta);
-  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch{}
 }
 
 function blobUrl(path){
@@ -878,8 +892,9 @@ const wmName=v=>v<8?'Cool':v<35?'Neutral':v<70?'Warm':'Very warm';
 function renderSheet(){
   if(sheetMode==='light'){renderLight();return}
   $('#sheet').innerHTML=
+   '<div class="srow"><span>Dyslexia mode</span>'+seg('dys',[[false,'Off'],[true,'On']])+'</div>'+(P.dys?'<p class="lhint" style="margin:0 0 6px">OpenDyslexic font, wider letter and word spacing, left-aligned text without hyphenation and more space between lines.</p>':'')+
    '<div class="srow"><span>Size</span><div class="sz"><button class="btn" data-fs="-1" aria-label="Smaller text" style="font-size:14px">A−</button><output>'+P.fs+'</output><button class="btn" data-fs="1" aria-label="Larger text" style="font-size:20px">A+</button></div></div>'+
-   '<div class="srow"><span>Font</span>'+seg('ff',[['Literata','<span style="font-family:Literata">Literata</span>'],['Source Serif 4','<span style="font-family:\'Source Serif 4\'">Source Serif</span>'],['Atkinson Hyperlegible','<span style="font-family:\'Atkinson Hyperlegible\'">Atkinson</span>']])+'</div>'+
+   '<div class="srow"><span>Font</span>'+seg('ff',[['Literata','<span style="font-family:Literata">Literata</span>'],['Source Serif 4','<span style="font-family:\'Source Serif 4\'">Source Serif</span>'],['Atkinson Hyperlegible','<span style="font-family:\'Atkinson Hyperlegible\'">Atkinson</span>'],['Lexend','<span style="font-family:Lexend">Lexend</span>'],['OpenDyslexic','<span style="font-family:OpenDyslexic,Lexend">Dyslexic</span>']])+'</div>'+
    '<div class="srow"><span>Line spacing</span>'+seg('lh',[[1.35,'Tight'],[1.6,'Normal'],[1.85,'Wide'],[2.1,'Extra']])+'</div>'+
    '<div class="srow"><span>Margins</span>'+seg('mg',[['s','Narrow'],['m','Medium'],['l','Wide']])+'</div>'+
    '<div class="srow"><span>Alignment</span>'+seg('ta',[['justify','Justified'],['left','Left']])+'</div>'+
@@ -889,7 +904,8 @@ function renderSheet(){
 $('#sheet').addEventListener('click',e=>{
   const f=e.target.closest('[data-fs]');const s=e.target.closest('[data-k]');if(!f&&!s)return;
   if(f)P.fs=Math.max(13,Math.min(36,P.fs+ +f.dataset.fs));
-  else{const k=s.dataset.k,v=s.dataset.v;P[k]=k==='lh'?+v:(k==='spread'||k==='autoWarm')?v==='true':v;
+  else{const k=s.dataset.k,v=s.dataset.v;P[k]=k==='lh'?+v:(k==='spread'||k==='autoWarm'||k==='dys')?v==='true':v;
+    if(k==='dys'){if(P.dys){P.dysPrev={ff:P.ff,ta:P.ta,lh:P.lh};P.ff='OpenDyslexic';P.ta='left';P.lh=Math.max(P.lh,1.85)}else if(P.dysPrev){Object.assign(P,P.dysPrev);P.dysPrev=null}}
     if(k==='autoWarm'){savePrefs();renderSheet();applyLight();return}}
   savePrefs();renderSheet();
   if(!R.book)return;
@@ -918,8 +934,8 @@ const PASTEL=['#fff0a3','#ffc9de','#bfe0ff','#c6f0d2','#ddd0ff','#ffd8bd'];
 const INKS=['#1c1b19','#2f55d4','#d43c3c','#2e8b57'];
 const IK={tool:'pen',pen:'#1c1b19',hl:'#fff0a3',placing:false,penSeen:false,hist:[],drawing:false};
 let inkSaveT;
-function inkSig(){if(R.pdf)return '';const sp=R.step!==R.W+R.gap?0:(flow.style.columnWidth!==R.W+'px'?1:0);return [P.fs,P.ff,P.lh,P.mg,P.ta,sp,R.W,R.H].join('|')}
-function curPrefs(){return{fs:P.fs,ff:P.ff,lh:P.lh,mg:P.mg,ta:P.ta,spread:P.spread}}
+function inkSig(){if(R.pdf)return '';const sp=R.step!==R.W+R.gap?0:(flow.style.columnWidth!==R.W+'px'?1:0);return [P.fs,P.ff,P.lh,P.mg,P.ta,sp,R.W,R.H].join('|')+(P.dys?'|d':'')}
+function curPrefs(){return{fs:P.fs,ff:P.ff,lh:P.lh,mg:P.mg,ta:P.ta,spread:P.spread,dys:!!P.dys}}
 async function loadInk(id){
   let v=null;try{v=IDB?await tx('ink','readonly',s=>s.get(id)):null}catch{}
   v=v||{id,pages:{},notes:[],updated:0};
@@ -980,11 +996,11 @@ function checkOtherInk(){
   if(!here)return;inkChip.hidden=false;inkChip.onclick=()=>restoreLayout(here);
 }
 function restoreLayout(e){
-  const same=['fs','ff','lh','mg','ta','spread'].every(k=>String(e.prefs[k])===String(P[k]));
+  const same=['fs','ff','lh','mg','ta','spread','dys'].every(k=>String(e.prefs[k])===String(P[k]));
   if(same){toast('Turn the tablet back to the position you wrote in to see this handwriting',4000);return}
   Object.assign(P,e.prefs);savePrefs();applyPrefs();paginate();show(offsetToPage(e.off),false,e.off);toast('Text settings restored');
 }
-function restoreLayoutSilently(e){if(['fs','ff','lh','mg','ta','spread'].some(k=>String(e.prefs[k])!==String(P[k]))){Object.assign(P,e.prefs);savePrefs();applyPrefs()}}
+function restoreLayoutSilently(e){if(['fs','ff','lh','mg','ta','spread','dys'].some(k=>String(e.prefs[k])!==String(P[k]))){Object.assign(P,e.prefs);savePrefs();applyPrefs()}}
 function renderNotes(){
   const key=pageInfo().key,sig=inkSig();
   notesL.innerHTML=R.ink.notes.filter(n=>n.k===key&&n.sig===sig).map(n=>'<button class="pin" data-n="'+esc(n.id)+'" style="left:'+(n.x*100)+'%;top:'+(n.y*100)+'%;--pc:'+esc(n.c)+'" aria-label="Open post-it"><i></i><i></i><i></i></button>').join('');
@@ -1019,6 +1035,9 @@ pal.addEventListener('click',e=>{
 });
 $('#rPen').onclick=()=>setDraw(!reader.classList.contains('drawing'));
 let cur=null,swipe=null;
+/* botão lateral da caneta (ou a ponta de borracha) apaga, como no Samsung Notes */
+const penErase=e=>e.pointerType==='pen'&&(((e.buttons|0)&(2|32))!==0||e.button===2||e.button===5);
+inkC.addEventListener('contextmenu',e=>e.preventDefault());
 function nrm(e){const r=inkC.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*1000)/1000,Math.round((e.clientY-r.top)/r.height*1000)/1000]}
 inkC.addEventListener('pointerdown',e=>{
   if(e.pointerType==='pen')IK.penSeen=true;
@@ -1028,13 +1047,14 @@ inkC.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'&&IK.penSeen){swipe={x:e.clientX,y:e.clientY};return}
   try{inkC.setPointerCapture(e.pointerId)}catch{}
   const W=inkC.getBoundingClientRect().width;
-  if(IK.tool==='er'){cur={er:true,before:curStrokes(false).slice()};erase(e);return}
+  if(IK.tool==='er'||penErase(e)){cur={er:true,before:curStrokes(false).slice()};erase(e);return}
   cur={t:IK.tool,c:IK.tool==='hl'?IK.hl:IK.pen,w:(IK.tool==='hl'?Math.max(16,P.fs*1.05):2.4)/W,p:nrm(e)};
 });
 inkC.addEventListener('pointermove',e=>{
   if(!cur)return;
+  if(!cur.er&&penErase(e)){endStroke(e);cur={er:true,before:curStrokes(false).slice()}}
   if(cur.er){erase(e);return}
-  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+  let evs=e.getCoalescedEvents?e.getCoalescedEvents():[];if(!evs.length)evs=[e];
   for(const ev of evs){const [x,y]=nrm(ev);const p=cur.p;if(Math.abs(p[p.length-2]-x)+Math.abs(p[p.length-1]-y)>.0015)p.push(x,y)}
   inkDraw(cur);
 });
@@ -1071,10 +1091,11 @@ function noteEditor(n){
   requestAnimationFrame(()=>{size();paint()});
   let s=null;
   const pt=e=>{const r=c.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*1000)/1000,Math.round((e.clientY-r.top)/r.height*1000)/1000]};
-  c.addEventListener('pointerdown',e=>{try{c.setPointerCapture(e.pointerId)}catch{}hist.push(strokes.map(x=>x));if(er){s={er:1};return}s={t:'pen',c:pen,w:3.2/c.getBoundingClientRect().width,p:pt(e)}});
-  c.addEventListener('pointermove',e=>{if(!s)return;const [x,y]=pt(e);
+  c.addEventListener('contextmenu',e=>e.preventDefault());
+  c.addEventListener('pointerdown',e=>{try{c.setPointerCapture(e.pointerId)}catch{}hist.push(strokes.map(x=>x));if(er||penErase(e)){s={er:1};return}s={t:'pen',c:pen,w:3.2/c.getBoundingClientRect().width,p:pt(e)}});
+  c.addEventListener('pointermove',e=>{if(!s)return;if(!s.er&&penErase(e)){if(s.p&&s.p.length>2)strokes.push(s);s={er:1}}const [x,y]=pt(e);
     if(s.er){const k=strokes.filter(st=>!st.p.some((v,i)=>i%2===0&&Math.abs(v-x)<.04&&Math.abs(st.p[i+1]-y)<.04));if(k.length!==strokes.length){strokes.splice(0,strokes.length,...k);paint()}return}
-    const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs){const q=pt(ev);s.p.push(q[0],q[1])}paint(s)});
+    let evs=e.getCoalescedEvents?e.getCoalescedEvents():[];if(!evs.length)evs=[e];for(const ev of evs){const q=pt(ev);s.p.push(q[0],q[1])}paint(s)});
   const end=()=>{if(s&&!s.er)strokes.push(s);s=null;paint()};
   c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
   md.addEventListener('click',function h(e){
@@ -1089,11 +1110,12 @@ function noteEditor(n){
 }
 function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,w,h)}drawStrokes(x,strokes,w,h,null,true);return c.toDataURL()}
 
+async function askPersist(){try{if(navigator.storage&&navigator.storage.persist&&!(await navigator.storage.persisted()))await navigator.storage.persist()}catch{}}
 /* ===== início ===== */
 (async()=>{
   try{IDB=await idbOpen();for(const b of await idbAll('books'))BOOKS.set(b.id,b);for(const m of await idbAll('meta'))META.set(m.id,m)}
   catch{toast('This browser cannot store books here. They will disappear when you close the page.',6000)}
-  renderLib();applyLight();
+  renderLib();applyLight();askPersist();
   try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')}catch{}
 })();
 }
