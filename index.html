@@ -84,6 +84,8 @@ select.search{width:auto;padding-right:10px}
 #flow{height:100%;column-fill:auto;font-family:var(--ff);font-size:var(--fs);line-height:var(--lh);text-align:var(--ta);hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;will-change:transform}
 #flow.anim{transition:transform .22s ease}
 #flow p{margin:0 0 .55em}
+#flow span[data-hy]{display:none}
+#flow span[data-br]::before{content:" "}
 #flow.dys{letter-spacing:.05em;word-spacing:.2em;hyphens:none;-webkit-hyphens:none;text-align:left}
 #flow.dys p{margin-bottom:1em}
 #flow.dys i,#flow.dys em{font-style:normal;font-weight:700}
@@ -316,7 +318,7 @@ async function loadLocalData(b){const r=await CS.match(csKey('books',b.id,'.data
 
 /* ===== estado ===== */
 const BOOKS=new Map(), META=new Map(), COVURL=new Map();
-const DEFP={dys:false,br:100,wm:0,autoWarm:false,nightWm:60,cc:[],lastC:'y',autofs:false,fs:20,ff:'Literata',lh:1.6,mg:'m',ta:'justify',rt:'light',spread:true,updated:0};
+const DEFP={join:'auto',dys:false,br:100,wm:0,autoWarm:false,nightWm:60,cc:[],lastC:'y',autofs:false,fs:20,ff:'Literata',lh:1.6,mg:'m',ta:'justify',rt:'light',spread:true,updated:0};
 let P={...DEFP};
 let DB=null, UID=null, AS=null;
 try{const p=JSON.parse(localStorage.getItem('estante-prefs')||'null');if(p)P={...DEFP,...p}}catch{}
@@ -568,6 +570,47 @@ function blobUrl(path){
     const u=URL.createObjectURL(new Blob([b],{type}));R.urls.set(path,u);return u});
 }
 const KILL='script,style,link,iframe,object,embed,form,input,button,select,textarea,meta,base,audio,video,noscript,frame,frameset,template,title,head';
+/* junta linhas quebradas (EPUBs convertidos de PDF, onde cada linha virou um parágrafo) sem mudar o texto, para os grifos continuarem no lugar */
+const ENDS=/[.!?…:;"”’)\]]$/;
+function joinLines(body,doc){
+  if(P.join==='off')return;
+  const BLK=/^(p|div|h[1-6]|ul|ol|li|table|blockquote|section|article|figure|pre|hr|img|svg)$/;
+  const ps=[...body.getElementsByTagNameNS('*','*')].filter(e=>(e.localName==='p'||(e.localName==='div'&&![...e.children].some(c=>BLK.test(c.localName))&&/\S/.test(e.textContent))));
+  const brs=[...body.getElementsByTagNameNS('*','br')];
+  const PS=new Set(ps);
+  const brText=br=>{let t='',n=br.previousSibling;while(n&&t.length<3){if(n.nodeName&&n.nodeName.toLowerCase()==='br')break;t=(n.textContent||'')+t;n=n.previousSibling}return t.replace(/\s+$/,'')};
+  if(P.join!=='on'){let open=0,tot=0;for(const p of ps){const t=p.textContent.trim();if(!t)continue;tot++;if(!ENDS.test(t))open++}
+    let bo=0;for(const br of brs){const t=brText(br);if(t&&!ENDS.test(t))bo++}
+    const pOk=tot>=12&&open/tot>=.3,bOk=brs.length>=12&&bo/brs.length>=.3;if(!pOk&&!bOk)return}
+  /* quebras <br> no meio do parágrafo: vira espaço (só visual, o texto não muda) */
+  for(const br of brs){const t=brText(br);let nx=br.nextSibling;while(nx&&nx.nodeType===3&&!/\S/.test(nx.data))nx=nx.nextSibling;
+    const n=nx?(nx.textContent||'').replace(/^\s+/,''):'';if(!t||!n)continue;
+    if(ENDS.test(t)&&/^["“‘(]?[\p{Lu}\d—–]/u.test(n))continue;
+    const sp=doc.createElementNS(br.namespaceURI||'http://www.w3.org/1999/xhtml','span');
+    if(/\p{Ll}[-­]$/u.test(t)&&/^\p{Ll}/u.test(n)){const pv=br.previousSibling;if(pv&&pv.nodeType===3){const i=Math.max(pv.data.lastIndexOf('-'),pv.data.lastIndexOf('­'));if(i>=0){const rest=pv.splitText(i);const h=doc.createElementNS(sp.namespaceURI,'span');h.setAttribute('data-hy','1');rest.parentNode.insertBefore(h,rest);h.appendChild(rest)}}}
+    else sp.setAttribute('data-br','1');
+    br.replaceWith(sp)}
+  R.joined=true;
+  const lastText=el=>{const w=doc.createTreeWalker(el,4);let n,l=null;while(n=w.nextNode())if(/\S/.test(n.data))l=n;return l};
+  for(const p of ps){
+    if(!p.parentNode)continue;
+    for(;;){
+      let nx=p.nextSibling;const between=[];
+      while(nx&&nx.nodeType===3&&!/\S/.test(nx.data)){between.push(nx);nx=nx.nextSibling}
+      if(!nx||nx.nodeType!==1||!PS.has(nx))break;
+      const t=p.textContent.replace(/\s+$/,''),n=nx.textContent.replace(/^\s+/,'');
+      if(!t||!n)break;
+      if(ENDS.test(t)&&/^["“‘(]?[\p{Lu}\d—–]/u.test(n))break;
+      if(/^[\p{Lu}\d\s]{2,}$/u.test(t)&&t.length<60)break;
+      const hy=/\p{Ll}[-­]$/u.test(t)&&/^\p{Ll}/u.test(n);
+      if(nx.getAttribute('id')){const a=doc.createElementNS(p.namespaceURI,'span');a.setAttribute('id',nx.getAttribute('id'));between.push(a)}
+      if(hy){const tn=lastText(p);const i=Math.max(tn.data.lastIndexOf('-'),tn.data.lastIndexOf('­'));const rest=tn.splitText(i);
+        const sp=doc.createElementNS(p.namespaceURI,'span');sp.setAttribute('data-hy','1');rest.parentNode.insertBefore(sp,rest);sp.appendChild(rest);for(const b of between)if(b.nodeType===3)sp.appendChild(b);else p.appendChild(b)}
+      else{if(!between.some(b=>b.nodeType===3))p.appendChild(doc.createTextNode(' '));for(const b of between)p.appendChild(b)}
+      while(nx.firstChild)p.appendChild(nx.firstChild);nx.remove();
+    }
+  }
+}
 async function buildChapter(i){
   const href=R.ep.spine[i].href;const src=await R.ep.z.text(href)||'';
   let doc=new DOMParser().parseFromString(src,'application/xhtml+xml');
@@ -589,6 +632,7 @@ async function buildChapter(i){
     else if(ln==='use'||ln==='feImage'){el.removeAttribute('href');el.removeAttributeNS('http://www.w3.org/1999/xlink','href')}
     else for(const a of [...el.attributes])if(/^\s*javascript:/i.test(a.value))el.removeAttribute(a.name);
   }
+  joinLines(body,doc);
   await Promise.all(jobs);
   const frag=document.createDocumentFragment();
   for(const c of [...body.childNodes])frag.appendChild(document.importNode(c,true));
@@ -964,6 +1008,7 @@ function renderSheet(){
    '<div class="srow"><span>Margins</span>'+seg('mg',[['s','Narrow'],['m','Medium'],['l','Wide']])+'</div>'+
    '<div class="srow"><span>Alignment</span>'+seg('ta',[['justify','Justified'],['left','Left']])+'</div>'+
    '<div class="srow"><span>Theme</span>'+seg('rt',[['light','Light'],['sepia','Sepia'],['dark','Dark']])+'</div>'+
+   '<div class="srow"><span>Broken lines</span>'+seg('join',[['auto','Auto-fix'],['on','Always join'],['off','Original']])+'</div>'+
    '<div class="srow"><span>Landscape</span>'+seg('spread',[[true,'Two pages'],[false,'One page']])+'</div>';
 }
 $('#sheet').addEventListener('click',e=>{
@@ -971,7 +1016,8 @@ $('#sheet').addEventListener('click',e=>{
   if(f)P.fs=Math.max(13,Math.min(36,P.fs+ +f.dataset.fs));
   else{const k=s.dataset.k,v=s.dataset.v;P[k]=k==='lh'?+v:(k==='spread'||k==='autoWarm'||k==='dys')?v==='true':v;
     if(k==='dys'){if(P.dys){P.dysPrev={ff:P.ff,ta:P.ta,lh:P.lh};P.ff='OpenDyslexic';P.ta='left';P.lh=Math.max(P.lh,1.85)}else if(P.dysPrev){Object.assign(P,P.dysPrev);P.dysPrev=null}}
-    if(k==='autoWarm'){savePrefs();renderSheet();applyLight();return}}
+    if(k==='autoWarm'){savePrefs();renderSheet();applyLight();return}
+    if(k==='join'){savePrefs();renderSheet();if(R.book&&!R.pdf){const off=firstOffsetOnPage(R.page);openChapter(R.ch,{off})}return}}
   savePrefs();renderSheet();
   if(!R.book)return;
   clearTimeout(rsT);rsT=setTimeout(relayout,s&&s.dataset.k==='rt'?0:150);
@@ -999,7 +1045,7 @@ const PASTEL=['#fff0a3','#ffc9de','#bfe0ff','#c6f0d2','#ddd0ff','#ffd8bd'];
 const INKS=['#1c1b19','#2f55d4','#d43c3c','#2e8b57'];
 const IK={tool:'pen',pen:'#1c1b19',hl:'#fff0a3',placing:false,penSeen:false,hist:[],drawing:false};
 let inkSaveT;
-function inkSig(){if(R.pdf)return '';const sp=R.step!==R.W+R.gap?0:(flow.style.columnWidth!==R.W+'px'?1:0);return [P.fs,P.ff,P.lh,P.mg,P.ta,sp,R.W,R.H].join('|')+(P.dys?'|d':'')}
+function inkSig(){if(R.pdf)return '';const sp=R.step!==R.W+R.gap?0:(flow.style.columnWidth!==R.W+'px'?1:0);return [P.fs,P.ff,P.lh,P.mg,P.ta,sp,R.W,R.H].join('|')+(P.dys?'|d':'')+(P.join!=='auto'?'|j'+P.join:'')}
 function curPrefs(){return{fs:P.fs,ff:P.ff,lh:P.lh,mg:P.mg,ta:P.ta,spread:P.spread,dys:!!P.dys}}
 async function loadInk(id){
   let v=null;try{v=HAS()?await idbGet('ink',id):null}catch{}
@@ -1182,7 +1228,7 @@ function noteEditor(n){
 }
 function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,w,h)}drawStrokes(x,strokes,w,h,null,true);return c.toDataURL()}
 
-const APPV='v12';let STORE_READY=false;
+const APPV='v14';let STORE_READY=false;
 async function statusLine(){
   let pers='unknown';try{pers=navigator.storage&&navigator.storage.persisted?((await navigator.storage.persisted())?'yes':'no'):'n/a'}catch{}
   const where=/github\.io$/.test(location.hostname)?'GitHub app':/claude/.test(location.hostname)||!/^https?:$/.test(location.protocol)?'Claude link':location.hostname;
