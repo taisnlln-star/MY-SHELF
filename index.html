@@ -127,9 +127,12 @@ mark.hl[data-note]{text-decoration:underline dotted;text-underline-offset:3px}
 .rrow b{color:var(--rink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #slider{width:100%;accent-color:var(--acc);height:36px;margin:4px 0}
 .ib.on{color:var(--acc)}
-#hlpop{position:fixed;z-index:30;display:flex;align-items:center;gap:4px;padding:6px;border-radius:14px;background:#26272b;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#hlpop{position:fixed;z-index:30;display:flex;flex-wrap:wrap;max-width:min(420px,94vw);align-items:center;gap:4px;padding:6px;border-radius:14px;background:#26272b;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .sw{width:32px;height:32px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}
-.sw{background:var(--sc)}.sw.pick{background:conic-gradient(#ffb3b3,#fff0a3,#c6f0d2,#bfe0ff,#ddd0ff,#ffb3b3);color:#fff;font-weight:700;font-size:18px;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.sw{background:var(--sc)}
+.dict{flex-basis:100%;margin-top:6px;padding:10px 6px 4px;border-top:1px solid rgba(255,255,255,.15);font-size:14px;line-height:1.45;max-height:min(260px,40vh);overflow:auto;text-align:left}
+.dict b.w{font-size:17px}.dict .ph{opacity:.65;margin-left:6px}.dict .tr{margin:4px 0 6px;color:#ffe27a;font-weight:600}
+.dict .pos{display:block;margin-top:6px;font-style:italic;opacity:.7;font-size:13px}.dict ol{margin:2px 0 0;padding-left:20px}.dict li{margin:2px 0}.dmut{opacity:.65}.sw.pick{background:conic-gradient(#ffb3b3,#fff0a3,#c6f0d2,#bfe0ff,#ddd0ff,#ffb3b3);color:#fff;font-weight:700;font-size:18px;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #hlpop .tx{border:0;background:none;color:#fff;min-height:36px;padding:0 10px;font-weight:600;font-size:14px;border-radius:10px}
 #hlpop .tx:hover{background:rgba(255,255,255,.12)}
 
@@ -824,8 +827,11 @@ document.addEventListener('selectionchange',()=>{
     if(!s||s.isCollapsed||!s.rangeCount||!flow.contains(s.anchorNode)||!flow.contains(s.focusNode)){if(pop.dataset.mode==='new'&&!R.picking)hidePop();return}
     const r=s.getRangeAt(0);
     pop.dataset.mode='new';
-    pop.innerHTML=swatches('Highlight')+'<button class="tx" data-c="note">Note</button>';
+    const word=s.toString().trim().replace(/^[^\p{L}]+|[^\p{L}'’-]+$/gu,'');
+    const one=word&&!/\s/.test(word)&&word.length<=40;
+    pop.innerHTML=swatches('Highlight')+'<button class="tx" data-c="note">Note</button>'+(one?'<div class="dict" aria-live="polite"><span class="dmut">Looking up “'+esc(word)+'”…</span></div>':'');
     placePop(r.getBoundingClientRect());
+    if(one)define(word).then(html=>{const d=pop.querySelector('.dict');if(d&&pop.dataset.mode==='new'){d.innerHTML=html;placePop(r.getBoundingClientRect())}});
   },350);
 });
 function selOffsets(r){
@@ -1176,7 +1182,7 @@ function noteEditor(n){
 }
 function thumb(strokes,bg,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,w,h)}drawStrokes(x,strokes,w,h,null,true);return c.toDataURL()}
 
-const APPV='v11';let STORE_READY=false;
+const APPV='v12';let STORE_READY=false;
 async function statusLine(){
   let pers='unknown';try{pers=navigator.storage&&navigator.storage.persisted?((await navigator.storage.persisted())?'yes':'no'):'n/a'}catch{}
   const where=/github\.io$/.test(location.hostname)?'GitHub app':/claude/.test(location.hostname)||!/^https?:$/.test(location.protocol)?'Claude link':location.hostname;
@@ -1226,6 +1232,45 @@ function removeCloudBook(b){
   if(!AS||!DB||!UID)return;
   try{DB.collection('data/users/'+UID).doc('k_'+b.id).delete().catch(()=>{})}catch{}
   for(const a of [b.asset,b.coverAsset])if(a)AS.delete(a).catch(()=>{});
+}
+/* --- dicionário (como no Kindle): segure uma palavra --- */
+const DICT=new Map();
+function bookLang(){const l=((R.ep&&R.ep.lang)||'').toLowerCase();return l.startsWith('pt')?'pt':l.startsWith('es')?'es':l?l.slice(0,2):'en'}
+const cleanWiki=t=>t.replace(/\{\{[^{}]*\}\}/g,'').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/'{2,}/g,'').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+async function defineEN(w){
+  const tries=[w,w.toLowerCase()];const l=w.toLowerCase();
+  if(/ies$/.test(l))tries.push(l.slice(0,-3)+'y');if(/s$/.test(l))tries.push(l.slice(0,-1));if(/ed$/.test(l))tries.push(l.slice(0,-2),l.slice(0,-1));if(/ing$/.test(l))tries.push(l.slice(0,-3),l.slice(0,-3)+'e');
+  let data=null,used=w;
+  for(const t of [...new Set(tries)]){try{data=await getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(t));used=t;break}catch{}}
+  let tr='';try{const j=await getJSON('https://api.mymemory.translated.net/get?q='+encodeURIComponent(used)+'&langpair=en|pt-BR');tr=j&&j.responseData&&j.responseData.translatedText||'';if(tr.toLowerCase()===used.toLowerCase())tr=''}catch{}
+  if(!data&&!tr)return null;
+  let h='<b class="w">'+esc(used)+'</b>';const ph=data&&data[0]&&(data[0].phonetic||((data[0].phonetics||[]).find(p=>p.text)||{}).text);if(ph)h+='<span class="ph">'+esc(ph)+'</span>';
+  if(tr)h+='<div class="tr">🇧🇷 '+esc(tr)+'</div>';
+  if(data)for(const m of (data[0].meanings||[]).slice(0,3))h+='<span class="pos">'+esc(m.partOfSpeech||'')+'</span><ol>'+(m.definitions||[]).slice(0,2).map(d=>'<li>'+esc(d.definition)+'</li>').join('')+'</ol>';
+  return h;
+}
+async function definePT(w){
+  for(const t of [...new Set([w.toLowerCase(),w])]){
+    try{const j=await getJSON('https://pt.wiktionary.org/w/api.php?action=parse&format=json&origin=*&prop=wikitext&redirects=1&page='+encodeURIComponent(t));
+      const wt=(j.parse&&j.parse.wikitext&&j.parse.wikitext['*'])||'';const i=wt.search(/=\s*\{\{-pt-\}\}\s*=/);if(i<0)continue;
+      let sec=wt.slice(i+5);const k=sec.search(/\n=\s*\{\{-[a-z-]+-\}\}\s*=/);if(k>=0)sec=sec.slice(0,k);
+      const defs=sec.split('\n').filter(x=>/^#[^#*:]/.test(x)).map(x=>cleanWiki(x.slice(1))).filter(x=>x.length>1).slice(0,5);
+      if(defs.length)return '<b class="w">'+esc(t)+'</b><ol>'+defs.map(d=>'<li>'+esc(d)+'</li>').join('')+'</ol>';
+    }catch{}
+  }
+  return null;
+}
+async function define(word){
+  const lang=bookLang();const key=lang+':'+word.toLowerCase();if(DICT.has(key))return DICT.get(key);
+  let h=null;
+  try{h=lang==='pt'?await definePT(word):await defineEN(word)}catch{}
+  if(h===null){
+    if(!navigator.onLine)return '<span class="dmut">The dictionary needs an internet connection.</span>';
+    if(!/github\.io$/.test(location.hostname)&&location.protocol!=='http:')return '<span class="dmut">The dictionary works in your installed My Shelf app (taisnlln-star.github.io/MY-SHELF), not in the Claude link.</span>';
+    return '<span class="dmut">No definition found for “'+esc(word)+'”.</span>';
+  }
+  DICT.set(key,h);return h;
 }
 /* ===== início ===== */
 (async()=>{
